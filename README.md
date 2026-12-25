@@ -2,6 +2,28 @@
 
 [Noiz2sa](https://github.com/ledyba/noiz2sa), the abstract shoot 'em up by Kenta Cho (ABA Games, 2002), on the MiSTer FPGA with [Pinedra Collection](https://github.com/pinedra-collection/collection). An unofficial port; the game is free and included.
 
+![Two moments of the game](screenshot.png)
+
+*Pictures from the same code built for the PC. [En français plus bas.](#en-français)*
+
+It is not part of Pinedra Collection and not made by ABA Games: please report problems with it [here](https://github.com/sukoshi1507/noiz2sa-pinedra/issues).
+
+## Installing
+
+You need a MiSTer with Pinedra Collection installed and set up (`pinedra_setup` run once).
+
+**With update_all** (keeps it up to date):
+
+1. Download [`downloader_noiz2sa_pinedra.ini`](https://github.com/sukoshi1507/noiz2sa-pinedra/releases/latest/download/downloader_noiz2sa_pinedra.ini) into the SD card's top folder, next to `downloader.ini`.
+2. Run `update_all`.
+3. In MiSTer's menu: **Pinedra Collection**, then **Noiz2sa**.
+
+**By hand:** unpack the zip of the [latest release](https://github.com/sukoshi1507/noiz2sa-pinedra/releases/latest) into the SD card's top folder.
+
+Pinedra Collection's own page of games does not show Noiz2sa: start it from MiSTer's menu.
+
+## Playing
+
 | | Pad | Keyboard |
 |---|---|---|
 | Move | D-pad or left stick | Arrows |
@@ -9,6 +31,18 @@
 | Slow down | B or X | X |
 | Pause | Start or Select | P |
 | Leave | MiSTer's menu | Esc |
+
+Green stars are bonus items, worth more when taken in a row. An extra ship comes at 200,000 points, then at 500,000 and every 500,000 after that.
+
+Scores are kept in `games/pinedra/noiz2sa/noiz2sa.prf`, on the drive Pinedra Collection uses for its games.
+
+## Tested
+
+Early version: on one MiSTer it starts, loads its music, saves its scores and closes properly. How smooth the busiest stages are has not been checked yet; the game draws with the processor. Reports are welcome.
+
+## Removing
+
+Take `downloader_noiz2sa_pinedra.ini` off the card, then delete `pinedra/noiz2sa`, `pinedra/cores.d/noiz2sa.txt` and `_Pinedra Collection/Noiz2sa.mgl`.
 
 ## What the patch changes
 - The picture goes into one texture kept for the whole game, instead of a new one each frame.
@@ -23,3 +57,17 @@ Pinedra Collection's own `build.sh WORKDIR` first (runtime and the `pinedra-arm`
 
 ## Credits
 Noiz2sa is by Kenta Cho, the SDL2 version by ledyba. See `LICENSE-Noiz2sa.txt` and `LICENSES-libraries.txt`.
+
+libBulletML is by shinichiro.h. Pinedra GPU and Pinedra Collection are by catallo and their contributors. The port was made by sukoshi1507.
+
+## En français
+
+Portage non officiel de Noiz2sa sur MiSTer. Il faut Pinedra Collection déjà installé. Le jeu est gratuit et fourni.
+
+1. Mets [`downloader_noiz2sa_pinedra.ini`](https://github.com/sukoshi1507/noiz2sa-pinedra/releases/latest/download/downloader_noiz2sa_pinedra.ini) à la racine de la carte SD, à côté de `downloader.ini`.
+2. Lance `update_all`.
+3. Dans le menu du MiSTer : **Pinedra Collection**, puis **Noiz2sa**.
+
+Sans `update_all`, décompresse le zip de la dernière version à la racine de la carte SD.
+
+A ou Y tire, B ou X ralentit le vaisseau, Start met en pause.
