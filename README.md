@@ -38,7 +38,7 @@ Scores are kept in `games/pinedra/noiz2sa/noiz2sa.prf`, on the drive Pinedra Col
 
 ## Tested
 
-Early version: on one MiSTer it starts, loads its music, saves its scores and closes properly. How smooth the busiest stages are has not been checked yet; the game draws with the processor. Reports are welcome.
+Played on one MiSTer with Pinedra Collection: smooth. Other MiSTers, processor speeds, 15 kHz CRTs and resolutions have not been checked. Reports are welcome.
 
 ## Removing
 
