@@ -38,6 +38,10 @@ Scores are kept in `games/pinedra/noiz2sa/noiz2sa.prf`, on the drive Pinedra Col
 
 ## Tested
 
+On one MiSTer, automated tests with temporary saves verified that a new record survives
+a restart after game over or stage clear. A lower score kept the record. A truncated file
+restored the defaults.
+
 Played on one MiSTer with Pinedra Collection: smooth. Other MiSTers, processor speeds, 15 kHz CRTs and resolutions have not been checked. Reports are welcome.
 
 ## Removing
@@ -47,7 +51,9 @@ Take `downloader_noiz2sa_pinedra.ini` off the card, then delete `pinedra/noiz2sa
 ## What the patch changes
 - The picture goes into one texture kept for the whole game, instead of a new one each frame.
 - Barrages are loaded in the order of their names, so that a stage is the same on every disk.
-- Scores are saved at each game over and stage clear, first thing on leaving, and never half written.
+- Scores are saved at game over, at stage clear, and on exit.
+  The game writes a temporary file before replacing the previous one. Truncated files and invalid
+  menu selections fall back to the defaults.
 - Buttons for a pad, pause included; a shorter sound buffer.
 - A piece of music that cannot be read no longer silences the effects.
 - The music is encoded again when building: its 2002 Vorbis form is refused by Pinedra's SDL2_mixer.

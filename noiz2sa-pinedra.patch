@@ -1,5 +1,5 @@
 diff --git i/src/attractmanager.c w/src/attractmanager.c
-index da9b6e3..261d07f 100644
+index da9b6e3..4e72490 100644
 --- i/src/attractmanager.c
 +++ w/src/attractmanager.c
 @@ -31,7 +31,11 @@ static int hsScene, hsScSc, hsOfs;
@@ -30,7 +30,18 @@ index da9b6e3..261d07f 100644
      initHiScore();
      return;
    }
-@@ -79,8 +84,11 @@ void loadPreference() {
+@@ -73,14 +78,22 @@ void loadPreference() {
+     hiScore.stageScore[i+STAGE_NUM] = getw(fp);
+   }
+   hiScore.stage = getw(fp);
++  // getw leaves EOF or the error flag set after any incomplete read.
++  if ( feof(fp) || ferror(fp) ||
++       hiScore.stage < 0 || hiScore.stage >= STAGE_NUM + ENDLESS_STAGE_NUM ) {
++    initHiScore();
++  }
+   fclose(fp);
+ }
+ 
  // Save preference.
  void savePreference() {
    FILE *fp;
@@ -44,7 +55,7 @@ index da9b6e3..261d07f 100644
    putw(VERSION_NUM, fp);
    for ( i=0 ; i<STAGE_NUM ; i++ ) {
      putw(hiScore.stageScore[i], fp);
-@@ -92,7 +100,9 @@ void savePreference() {
+@@ -92,7 +105,9 @@ void savePreference() {
      putw(hiScore.stageScore[i+STAGE_NUM], fp);
    }
    putw(hiScore.stage, fp);
@@ -55,6 +66,32 @@ index da9b6e3..261d07f 100644
  }
  
  void initGameState(int stg) {
+@@ -393,7 +408,11 @@ void initGameoverAtr() {
+ void moveGameover() {
+   int btn = getButtonState();
+   if ( goCnt > 900 || (goCnt > 128 && mnp && (btn & PAD_BUTTON1)) ) {
+-    setHiScore();
++    // Shots or bonuses can still score on the results screen.
++    if ( score > hiScore.stageScore[stage] ) {
++      setHiScore();
++      savePreference();
++    }
+     initTitle();
+     return;
+   }
+@@ -425,7 +444,11 @@ void initStageClearAtr() {
+ void moveStageClear() {
+   int btn = getButtonState();
+   if ( scCnt > 900 || (scCnt > 128 && mnp && (btn & PAD_BUTTON1)) ) {
+-    setHiScore();
++    // Shots or bonuses can still score on the results screen.
++    if ( score > hiScore.stageScore[stage] ) {
++      setHiScore();
++      savePreference();
++    }
+     initTitle();
+     return;
+   }
 diff --git i/src/barragemanager.cc w/src/barragemanager.cc
 index 57e0584..05a32fb 100644
 --- i/src/barragemanager.cc
@@ -115,13 +152,14 @@ index 57e0584..05a32fb 100644
  }
  
 diff --git i/src/noiz2sa.c w/src/noiz2sa.c
-index 2688cc5..78f64dc 100644
+index 2688cc5..02127d0 100644
 --- i/src/noiz2sa.c
 +++ w/src/noiz2sa.c
-@@ -41,12 +41,12 @@ static void initFirst() {
+@@ -41,12 +41,13 @@ static void initFirst() {
  
  // Quit and save preference.
  void quitLast() {
++  if ( status == GAMEOVER || status == STAGE_CLEAR ) setHiScore();
 +  savePreference(); // First: a program whose core went away has little time left.
    if ( !noSound ) closeSound();
 -  savePreference();
@@ -133,21 +171,23 @@ index 2688cc5..78f64dc 100644
  }
  
  int status;
-@@ -107,11 +107,13 @@ void initGame(int stg) {
+@@ -107,11 +108,15 @@ void initGame(int stg) {
  void initGameover() {
    status = GAMEOVER;
    initGameoverAtr();
++  setHiScore();
 +  savePreference(); // Keep the scores when the game is ended from outside.
  }
  
  void initStageClear() {
    status = STAGE_CLEAR;
    initStageClearAtr();
++  setHiScore();
 +  savePreference();
  }
  
  static void move() {
-@@ -282,10 +284,12 @@ int main(int argc, char *argv[]) {
+@@ -282,10 +287,12 @@ int main(int argc, char *argv[]) {
  
    fprintf(stderr, "Entering main loop.\n");
    while ( !done ) {
