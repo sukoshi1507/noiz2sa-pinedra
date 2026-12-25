@@ -1,0 +1,310 @@
+diff --git i/src/attractmanager.c w/src/attractmanager.c
+index da9b6e3..261d07f 100644
+--- i/src/attractmanager.c
++++ w/src/attractmanager.c
+@@ -31,7 +31,11 @@ static int hsScene, hsScSc, hsOfs;
+ 
+ static HiScore hiScore;
+ 
+-#define PREF_FILE "noiz2sa.prf"
++static const char *prefFile() {
++  const char *file = getenv("NOIZ2SA_PREF");
++  return file != NULL ? file : "noiz2sa.prf";
++}
++
+ #define DEFAULT_HISCORE 100000
+ #define DEFAULT_SCENE_HISCORE 10000
+ 
+@@ -54,12 +58,13 @@ void loadPreference() {
+   FILE *fp;
+   int i, j;
+   int version;
+-  if ( NULL == (fp = fopen(PREF_FILE,"rb")) ) {
++  if ( NULL == (fp = fopen(prefFile(),"rb")) ) {
+     initHiScore();
+     return;
+   }
+   version = getw(fp);
+   if ( version != VERSION_NUM ) {
++    fclose(fp);
+     initHiScore();
+     return;
+   }
+@@ -79,8 +84,11 @@ void loadPreference() {
+ // Save preference.
+ void savePreference() {
+   FILE *fp;
+-  int i, j;
+-  if ( NULL == (fp = fopen(PREF_FILE,"wb")) ) return;
++  int i, j, ok;
++  char tmp[512];
++  // Into a file beside it, which then takes its place: ended halfway, the old scores stay.
++  if ( snprintf(tmp, sizeof(tmp), "%s.new", prefFile()) >= (int)sizeof(tmp) ) return;
++  if ( NULL == (fp = fopen(tmp,"wb")) ) return;
+   putw(VERSION_NUM, fp);
+   for ( i=0 ; i<STAGE_NUM ; i++ ) {
+     putw(hiScore.stageScore[i], fp);
+@@ -92,7 +100,9 @@ void savePreference() {
+     putw(hiScore.stageScore[i+STAGE_NUM], fp);
+   }
+   putw(hiScore.stage, fp);
+-  fclose(fp);
++  ok = !ferror(fp);
++  if ( fclose(fp) != 0 ) ok = 0;
++  if ( ok ) rename(tmp, prefFile());
+ }
+ 
+ void initGameState(int stg) {
+diff --git i/src/barragemanager.cc w/src/barragemanager.cc
+index 57e0584..05a32fb 100644
+--- i/src/barragemanager.cc
++++ w/src/barragemanager.cc
+@@ -10,6 +10,9 @@
+  * @version $Revision: 1.4 $
+  */
+ extern "C" {
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
+ #include <sys/types.h>
+ #include <dirent.h>
+ #include <SDL.h>
+@@ -38,25 +41,33 @@ static const char *BARRAGE_DIR_NAME[] = {
+   "zako", "middle", "boss"
+ };
+ 
++// The stages choose their barrages by number: the files in the order of their names, as Windows
++// lists them, not in the order the disk has them.
++static int xmlFilter(const struct dirent *dir) {
++  const char *ext = strrchr(dir->d_name, '.');
++  return ext != NULL && strcmp(ext, ".xml") == 0 && dir->d_name[0] != '.';
++}
++
++static int nameOrder(const struct dirent **a, const struct dirent **b) {
++  return strcasecmp((*a)->d_name, (*b)->d_name);
++}
++
+ static int readBulletMLFiles(const char *dirPath, Barrage brg[]) {
+-  DIR *dp;
+-  struct dirent *dir;
+-  int i = 0;
++  struct dirent **list;
++  int i, n;
+   char fileName[256];
+-  if ( (dp = opendir(dirPath)) == NULL ) {
++  if ( (n = scandir(dirPath, &list, xmlFilter, nameOrder)) < 0 ) {
+     fprintf(stderr, "Can't open directory: %s\n", dirPath);
+     exit(1);
+   }
+-  while ((dir = readdir(dp)) != NULL) {
+-    if ( strcmp(strrchr(dir->d_name, '.'), ".xml") != 0 ) continue; // Read .xml files.
+-    strcpy(fileName, dirPath);
+-    strcat(fileName, "/");
+-    strcat(fileName, dir->d_name);
++  for ( i=0 ; i<n && i<BARRAGE_PATTERN_MAX ; i++ ) {
++    snprintf(fileName, sizeof(fileName), "%s/%s", dirPath, list[i]->d_name);
+     brg[i].bulletml = new BulletMLParserTinyXML(fileName);
+-    brg[i].bulletml->build(); i++;
++    brg[i].bulletml->build();
+     printf("%s\n", fileName);
+   }
+-  closedir(dp);
++  for ( int j=0 ; j<n ; j++ ) free(list[j]);
++  free(list);
+   return i;
+ }
+ 
+diff --git i/src/noiz2sa.c w/src/noiz2sa.c
+index 2688cc5..78f64dc 100644
+--- i/src/noiz2sa.c
++++ w/src/noiz2sa.c
+@@ -41,12 +41,12 @@ static void initFirst() {
+ 
+ // Quit and save preference.
+ void quitLast() {
++  savePreference(); // First: a program whose core went away has little time left.
+   if ( !noSound ) closeSound();
+-  savePreference();
+   closeBarragemanager();
+   closeSDL();
+   SDL_Quit();
+-  exit(1);
++  exit(0);
+ }
+ 
+ int status;
+@@ -107,11 +107,13 @@ void initGame(int stg) {
+ void initGameover() {
+   status = GAMEOVER;
+   initGameoverAtr();
++  savePreference(); // Keep the scores when the game is ended from outside.
+ }
+ 
+ void initStageClear() {
+   status = STAGE_CLEAR;
+   initStageClearAtr();
++  savePreference();
+ }
+ 
+ static void move() {
+@@ -282,10 +284,12 @@ int main(int argc, char *argv[]) {
+ 
+   fprintf(stderr, "Entering main loop.\n");
+   while ( !done ) {
+-    SDL_PollEvent(&event);
++    while ( SDL_PollEvent(&event) ) {
++      if ( event.type == SDL_QUIT ) done = 1;
++    }
+     keys = SDL_GetKeyboardState(NULL);
+-    if ( keys[SDL_SCANCODE_ESCAPE] == SDL_PRESSED || event.type == SDL_QUIT ) done = 1;
+-    if ( keys[SDL_SCANCODE_P] == SDL_PRESSED ) {
++    if ( keys[SDL_SCANCODE_ESCAPE] == SDL_PRESSED ) done = 1;
++    if ( keys[SDL_SCANCODE_P] == SDL_PRESSED || getPauseState() ) {
+       if ( !pPrsd ) {
+         if ( status == IN_GAME ) {
+           status = PAUSE;
+diff --git i/src/screen.c w/src/screen.c
+index b5d79a9..eb3e742 100644
+--- i/src/screen.c
++++ w/src/screen.c
+@@ -29,6 +29,7 @@ int brightness = DEFAULT_BRIGHTNESS;
+ static SDL_Rect windowRect;
+ static SDL_Window* window;
+ static SDL_Renderer* renderer;
++static SDL_Texture* texture;
+ 
+ static SDL_Surface *video, *layer, *lpanel, *rpanel;
+ static LayerBit **smokeBuf;
+@@ -166,12 +167,19 @@ void initSDL(int const isWindow, int const display) {
+     exit(1);
+   }
+ 
+-  if ( NULL == (renderer = SDL_CreateRenderer(window, -1, 0))) {
++  if ( NULL == (renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC))) {
+     fprintf(stderr, "Unable to create SDL renderer: %s\n", SDL_GetError());
+     SDL_Quit();
+     exit(1);
+   }
+ 
++  if ( NULL == (texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
++                                            SCREEN_WIDTH, SCREEN_HEIGHT)) ) {
++    fprintf(stderr, "Unable to create SDL texture: %s\n", SDL_GetError());
++    SDL_Quit();
++    exit(1);
++  }
++
+   if ( NULL == (video = SDL_CreateRGBSurface(0, SCREEN_WIDTH, SCREEN_HEIGHT, videoBpp, 0, 0, 0, 0)) ) {
+     fprintf(stderr, "Unable to create SDL screen: %s\n", SDL_GetError());
+     SDL_Quit();
+@@ -231,6 +239,7 @@ void initSDL(int const isWindow, int const display) {
+ }
+ 
+ void closeSDL() {
++  SDL_DestroyTexture(texture);
+   SDL_DestroyRenderer(renderer);
+   SDL_DestroyWindow(window);
+   SDL_ShowCursor(SDL_ENABLE);
+@@ -251,11 +260,25 @@ void flipScreen() {
+   if ( status == TITLE ) {
+     drawTitle();
+   }
+-  SDL_Texture* const tex = SDL_CreateTextureFromSurface(renderer, video);
++  // One texture for the whole game: the picture's colours are looked up straight into it.
++  const SDL_Color* const pal = video->format->palette->colors;
++  Uint32 argb[256];
++  void* pixels;
++  int texPitch, x, y;
++  for ( x=0 ; x<256 ; x++ ) {
++    argb[x] = 0xff000000u | (Uint32)pal[x].r << 16 | (Uint32)pal[x].g << 8 | pal[x].b;
++  }
++  if ( SDL_LockTexture(texture, NULL, &pixels, &texPitch) == 0 ) {
++    for ( y=0 ; y<SCREEN_HEIGHT ; y++ ) {
++      const Uint8* src = (const Uint8*)video->pixels + y*video->pitch;
++      Uint32* dst = (Uint32*)((Uint8*)pixels + y*texPitch);
++      for ( x=0 ; x<SCREEN_WIDTH ; x++ ) dst[x] = argb[src[x]];
++    }
++    SDL_UnlockTexture(texture);
++  }
+   SDL_RenderClear(renderer);
+-  SDL_RenderCopy(renderer, tex, NULL, &windowRect);
++  SDL_RenderCopy(renderer, texture, NULL, &windowRect);
+   SDL_RenderPresent(renderer);
+-  SDL_DestroyTexture(tex);
+ }
+ 
+ void clearScreen() {
+@@ -568,7 +591,7 @@ int drawNumCenter(int n, int x ,int y, int s, int c1, int c2) {
+ int getPadState() {
+   int x = 0, y = 0;
+   int pad = 0;
+-  int left, right, up, down;
++  int left = 0, right = 0, up = 0, down = 0;
+   if ( stick != NULL ) {
+     x = SDL_JoystickGetAxis(stick, 0);
+     y = SDL_JoystickGetAxis(stick, 1);
+@@ -599,8 +622,8 @@ int getButtonState() {
+   int btn = 0;
+   int btn1 = 0, btn2 = 0;
+   if ( stick != NULL ) {
+-    btn1 = SDL_JoystickGetButton(stick, 3);
+-    btn2 = SDL_JoystickGetButton(stick, 0);
++    btn1 = SDL_JoystickGetButton(stick, 0) || SDL_JoystickGetButton(stick, 3);
++    btn2 = SDL_JoystickGetButton(stick, 1) || SDL_JoystickGetButton(stick, 2);
+   }
+   if ( keys[SDL_SCANCODE_Z] == SDL_PRESSED || btn1 ) {
+     btn |= !buttonReversed ? PAD_BUTTON1 : PAD_BUTTON2;
+@@ -610,3 +633,8 @@ int getButtonState() {
+   }
+   return btn;
+ }
++
++// Select and Start.
++int getPauseState() {
++  return stick != NULL && ( SDL_JoystickGetButton(stick, 6) || SDL_JoystickGetButton(stick, 7) );
++}
+diff --git i/src/screen.h w/src/screen.h
+index 4e52ef1..21e658b 100644
+--- i/src/screen.h
++++ w/src/screen.h
+@@ -66,3 +66,4 @@ void drawSprite(int n, int x, int y);
+ 
+ int getPadState();
+ int getButtonState();
++int getPauseState();
+diff --git i/src/soundmanager.c w/src/soundmanager.c
+index 518567a..b32a639 100644
+--- i/src/soundmanager.c
++++ w/src/soundmanager.c
+@@ -64,10 +64,9 @@ static void loadSounds() {
+   for ( i=0 ; i<MUSIC_NUM ; i++ ) {
+     strcpy(name, "sounds/");
+     strcat(name, musicFileName[i]);
++    // Without a piece of music the effects still play.
+     if ( NULL == (music[i] = Mix_LoadMUS(name)) ) {
+-      fprintf(stderr, "Couldn't load: %s\n", name);
+-      useAudio = 0;
+-      return;
++      fprintf(stderr, "Couldn't load: %s (%s)\n", name, Mix_GetError());
+     }
+   }
+   for ( i=0 ; i<CHUNK_NUM ; i++ ) {
+@@ -97,7 +96,7 @@ void initSound() {
+   audio_rate = 44100;
+   audio_format = AUDIO_S16;
+   audio_channels = 1;
+-  audio_buffers = 4096;
++  audio_buffers = 1024;
+   
+   if (Mix_OpenAudio(audio_rate, audio_format, audio_channels, audio_buffers) < 0) {
+     fprintf(stderr, "Couldn't open audio: %s\n", SDL_GetError());
+@@ -114,6 +113,10 @@ void initSound() {
+ 
+ void playMusic(int idx) {
+   if ( !useAudio ) return;
++  if ( music[idx] == NULL ) {
++    Mix_HaltMusic();
++    return;
++  }
+   Mix_PlayMusic(music[idx], -1);
+ }
+ 
